@@ -1,0 +1,89 @@
+server:
+  port: ${SERVER_PORT:8080}
+  tomcat:
+    max-connections: 20000
+    accept-count: 4000
+    threads:
+      max: 400
+      min-spare: 32
+    max-swallow-size: 256KB
+    max-http-form-post-size: 256KB
+
+spring:
+  application:
+    name: mnotiass-engine
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/mnotiass}
+    username: ${SPRING_DATASOURCE_USERNAME:mnotiass}
+    password: ${SPRING_DATASOURCE_PASSWORD:mnotiass_dev_pass}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:50}
+      minimum-idle: 10
+      connection-timeout: 15000
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:mnotiass}
+    password: ${SPRING_RABBITMQ_PASSWORD:mnotiass_rabbit_pass}
+    listener:
+      simple:
+        concurrency: 8
+        max-concurrency: 32
+        prefetch: 50
+        default-requeue-rejected: false
+  servlet:
+    multipart:
+      max-file-size: 256KB
+      max-request-size: 256KB
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+
+app:
+  broker-mode: ${APP_BROKER_MODE:rabbitmq}
+  jwt:
+    secret: ${APP_JWT_SECRET:MNotiAssSuperSecretKeyForJwtSigningMustBeAtLeast64BytesLongForHS256Security2026!}
+    expiration-ms: ${APP_JWT_EXPIRATION_MS:86400000}
+  retry:
+    max-attempts: ${APP_RETRY_MAX_ATTEMPTS:3}
+    initial-delay-ms: ${APP_RETRY_INITIAL_DELAY_MS:1000}
+    backoff-multiplier: ${APP_RETRY_BACKOFF_MULTIPLIER:2.0}
+    max-delay-ms: ${APP_RETRY_MAX_DELAY_MS:15000}
+  queue:
+    exchange: notifications.exchange
+    main-queue: notifications.queue
+    main-routing-key: notifications.send
+    retry-exchange: notifications.retry.exchange
+    retry-queue: notifications.retry.queue
+    retry-routing-key: notifications.retry
+    dlq-exchange: notifications.dlq.exchange
+    dlq-queue: notifications.dlq
+    dlq-routing-key: notifications.dead
+    in-memory-capacity: ${APP_QUEUE_CAPACITY:100000}
+    in-memory-workers: ${APP_QUEUE_WORKERS:16}
+  security:
+    cors-allowed-origins: ${APP_CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+    rate-limit:
+      enabled: ${APP_RATE_LIMIT_ENABLED:true}
+      requests-per-minute: ${APP_RATE_LIMIT_RPM:120}
+      burst-capacity: ${APP_RATE_LIMIT_BURST:60}
+      auth-requests-per-minute: ${APP_AUTH_RATE_LIMIT_RPM:20}
+      max-payload-bytes: ${APP_MAX_PAYLOAD_BYTES:65536}
+      trust-client-sim-header: ${APP_TRUST_CLIENT_SIM_HEADER:false}

@@ -1,0 +1,23 @@
+services:
+  backend:
+    environment:
+      APP_TRUST_CLIENT_SIM_HEADER: "true"
+      APP_RATE_LIMIT_ENABLED: "true"
+      APP_RATE_LIMIT_RPM: "120"
+      APP_RATE_LIMIT_BURST: "60"
+      JAVA_OPTS: "-XX:+UseZGC -XX:+ZGenerational -Xms512m -Xmx2048m"
+
+  test-runner:
+    build:
+      context: ./tests
+      dockerfile: Dockerfile
+    container_name: mnotiass-test-runner
+    profiles: ["tests"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://backend:8080
+      SCALE_LEVELS: ${SCALE_LEVELS:-100,1000,10000,100000}
+    volumes:
+      - ./tests/results:/app/results

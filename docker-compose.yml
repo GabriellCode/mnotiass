@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mnotiass-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mnotiass}
+      POSTGRES_USER: ${POSTGRES_USER:-mnotiass}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mnotiass_dev_pass}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mnotiass} -d ${POSTGRES_DB:-mnotiass}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: mnotiass-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-mnotiass}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-mnotiass_rabbit_pass}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: mnotiass-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8080
+      APP_BROKER_MODE: rabbitmq
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mnotiass}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-mnotiass}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-mnotiass_dev_pass}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-mnotiass}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-mnotiass_rabbit_pass}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-MNotiAssSuperSecretKeyForJwtSigningMustBeAtLeast64BytesLongForHS256Security2026!}
+      APP_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,http://frontend:3000
+      APP_RATE_LIMIT_ENABLED: ${APP_RATE_LIMIT_ENABLED:-true}
+      APP_RATE_LIMIT_RPM: ${APP_RATE_LIMIT_RPM:-120}
+      APP_RATE_LIMIT_BURST: ${APP_RATE_LIMIT_BURST:-60}
+      APP_TRUST_CLIENT_SIM_HEADER: ${APP_TRUST_CLIENT_SIM_HEADER:-false}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: mnotiass-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PORT: 3000
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "3000:3000"
+
+  # Servico dedicado para rodar testes de carga e ataque dentro do Docker (profile: tests)
+  k6-tests:
+    image: grafana/k6:0.55.0
+    container_name: mnotiass-k6
+    profiles: ["tests"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BASE_URL: http://backend:8080
+      SCALE_LEVEL: ${SCALE_LEVEL:-100}
+    volumes:
+      - ./tests/k6:/scripts:ro
+      - ./tests/results:/results
+    entrypoint: ["k6"]
+
+volumes:
+  pgdata:

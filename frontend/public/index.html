@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MNotiAss — Console de Filas e Notificacoes</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Tela de autenticacao -->
+  <div id="login-view" class="login-shell">
+    <div class="login-box">
+      <div class="login-header">
+        <h1>MNotiAss</h1>
+        <p>Motor de Notificacoes Assincronas &middot; Acesso Operacional</p>
+      </div>
+      <form id="login-form" autocomplete="off">
+        <div class="field">
+          <label for="login-user">Usuario</label>
+          <input id="login-user" type="text" required placeholder="admin">
+        </div>
+        <div class="field">
+          <label for="login-pass">Senha</label>
+          <input id="login-pass" type="password" required placeholder="••••••••">
+        </div>
+        <div id="login-error" class="inline-alert error hidden"></div>
+        <button type="submit" class="btn btn-primary full-width">Entrar</button>
+      </form>
+      <div class="quick-accounts">
+        <span class="muted">Contas de teste:</span>
+        <div class="quick-links">
+          <button type="button" class="link-btn" data-user="admin" data-pass="Admin@123">admin (ADMIN)</button>
+          <button type="button" class="link-btn" data-user="operador" data-pass="Oper@123">operador (OPERATOR)</button>
+          <button type="button" class="link-btn" data-user="cliente1" data-pass="Cli1@123">cliente1 (USER)</button>
+          <button type="button" class="link-btn" data-user="cliente2" data-pass="Cli2@123">cliente2 (USER)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Console principal -->
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand">MNotiAss</span>
+        <span class="sep">/</span>
+        <span id="broker-label" class="mono muted">carregando broker...</span>
+      </div>
+      <div class="topbar-right">
+        <label class="poll-toggle">
+          <input id="auto-refresh" type="checkbox" checked>
+          <span>Auto-atualizar (3s)</span>
+        </label>
+        <span id="user-badge" class="user-pill"></span>
+        <button id="logout-btn" type="button" class="btn btn-sm">Sair</button>
+      </div>
+    </header>
+
+    <nav class="tabbar">
+      <button type="button" class="tab active" data-tab="queue">Fila e Eventos</button>
+      <button type="button" class="tab" data-tab="dlq">DLQ <span id="dlq-tab-count" class="count-tag">0</span></button>
+      <button type="button" class="tab" data-tab="security">Auditoria de Seguranca</button>
+    </nav>
+
+    <main class="workspace">
+      <div id="global-toast" class="inline-alert hidden"></div>
+
+      <!-- Barra de indicadores -->
+      <section class="metrics-strip">
+        <div class="metric-cell">
+          <span class="metric-label">Total</span>
+          <strong id="m-total" class="mono">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Em Fila</span>
+          <strong id="m-queued" class="mono">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Retry</span>
+          <strong id="m-retrying" class="mono text-warn">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Entregues</span>
+          <strong id="m-delivered" class="mono text-ok">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">DLQ</span>
+          <strong id="m-dlq" class="mono text-err">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Bloqueios Sec.</span>
+          <strong id="m-sec" class="mono">0</strong>
+        </div>
+      </section>
+
+      <!-- ABA 1: Fila e Eventos -->
+      <section id="tab-queue" class="tab-panel">
+        <div class="split-layout">
+          <aside class="panel form-panel">
+            <div class="panel-head">
+              <h2>Publicar Evento na Fila</h2>
+            </div>
+            <form id="notify-form">
+              <div class="field-row">
+                <div class="field">
+                  <label for="f-channel">Canal</label>
+                  <select id="f-channel">
+                    <option value="EMAIL">EMAIL</option>
+                    <option value="SMS">SMS</option>
+                    <option value="WEBHOOK">WEBHOOK</option>
+                    <option value="PUSH">PUSH</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f-max-attempts">Max Retries</label>
+                  <input id="f-max-attempts" type="number" min="1" max="10" value="3">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="f-recipient">Destinatario</label>
+                <input id="f-recipient" type="text" required value="faturamento@cliente.com.br" placeholder="email, telefone ou URL">
+              </div>
+
+              <div class="field">
+                <label for="f-subject">Assunto / Tipo de Evento</label>
+                <input id="f-subject" type="text" required value="Confirmacao de pedido #4821">
+              </div>
+
+              <div class="field">
+                <label for="f-payload">Payload</label>
+                <textarea id="f-payload" rows="3" required>{"pedidoId": 4821, "valor": 289.90}</textarea>
+              </div>
+
+              <div class="field">
+                <label for="f-failure-mode">Simulacao de Falha (para testes)</label>
+                <select id="f-failure-mode">
+                  <option value="0">Normal (entrega na 1a tentativa)</option>
+                  <option value="1">Falha transitoria (falha 1x, entrega no retry)</option>
+                  <option value="2">Falha transitoria (falha 2x, entrega na 3a)</option>
+                  <option value="-1">Falha permanente (esgota retries e envia para DLQ)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="f-idempotency">Idempotency-Key (opcional)</label>
+                <input id="f-idempotency" type="text" placeholder="ex: evt-pedido-4821">
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Enfileirar</button>
+                <button type="button" id="btn-batch-demo" class="btn">Disparar lote misto (6)</button>
+              </div>
+            </form>
+          </aside>
+
+          <div class="panel table-panel">
+            <div class="panel-head">
+              <h2>Eventos Recentes</h2>
+              <div class="toolbar">
+                <select id="filter-status">
+                  <option value="">Todos os status</option>
+                  <option value="QUEUED">QUEUED</option>
+                  <option value="PROCESSING">PROCESSING</option>
+                  <option value="RETRYING">RETRYING</option>
+                  <option value="DELIVERED">DELIVERED</option>
+                  <option value="DLQ">DLQ</option>
+                  <option value="REPROCESSING">REPROCESSING</option>
+                </select>
+                <button type="button" id="btn-refresh-list" class="btn btn-sm">Atualizar</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Canal</th>
+                    <th>Destinatario</th>
+                    <th>Status</th>
+                    <th>Tentativas</th>
+                    <th>Origem</th>
+                    <th>Criado</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="events-tbody">
+                  <tr><td colspan="8" class="empty-cell">Nenhum evento registrado.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 2: DLQ -->
+      <section id="tab-dlq" class="tab-panel hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Dead Letter Queue (DLQ)</h2>
+            <div class="toolbar">
+              <label class="inline-check">
+                <input id="dlq-clear-sim" type="checkbox" checked>
+                <span>Limpar falha simulada ao reprocessar</span>
+              </label>
+              <button type="button" id="btn-reprocess-all" class="btn btn-primary btn-sm">Reprocessar toda a DLQ</button>
+              <button type="button" id="btn-refresh-dlq" class="btn btn-sm">Atualizar</button>
+            </div>
+          </div>
+          <div id="dlq-perm-notice" class="inline-alert warn hidden">
+            Acesso a DLQ restrito aos perfis ADMIN e OPERATOR.
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Canal</th>
+                  <th>Destinatario</th>
+                  <th>Tentativas</th>
+                  <th>Ultimo Erro</th>
+                  <th>Enviado DLQ</th>
+                  <th>Acao</th>
+                </tr>
+              </thead>
+              <tbody id="dlq-tbody">
+                <tr><td colspan="7" class="empty-cell">DLQ vazia.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: Auditoria de Seguranca -->
+      <section id="tab-security" class="tab-panel hidden">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Eventos de Seguranca (Spring Security)</h2>
+            <div class="toolbar">
+              <button type="button" id="btn-refresh-sec" class="btn btn-sm">Atualizar</button>
+            </div>
+          </div>
+          <div id="sec-perm-notice" class="inline-alert warn hidden">
+            Auditoria de seguranca restrita aos perfis ADMIN e OPERATOR.
+          </div>
+          <div id="sec-counters" class="sec-grid"></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Horario</th>
+                  <th>Tipo</th>
+                  <th>Severidade</th>
+                  <th>Usuario</th>
+                  <th>IP</th>
+                  <th>Recurso</th>
+                  <th>Detalhe</th>
+                </tr>
+              </thead>
+              <tbody id="sec-tbody">
+                <tr><td colspan="7" class="empty-cell">Nenhum incidente registrado.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal de detalhe / historico de tentativas -->
+  <div id="detail-modal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Detalhes do Evento</h3>
+        <button type="button" id="modal-close" class="btn btn-sm">Fechar</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

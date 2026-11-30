@@ -1,0 +1,13 @@
+{
+  "name": "mnotiass-frontend",
+  "version": "1.0.0",
+  "description": "Painel operacional Node.js para o motor de notificacoes assincronas MNotiAss",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

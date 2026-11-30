@@ -1,0 +1,31 @@
+# Java / Maven
+backend/target/
+*.jar
+*.war
+*.class
+
+# Node
+frontend/node_modules/
+tests/node_modules/
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+
+# Auto GitHub Sites safety rules
+.no-github
+node_modules/
